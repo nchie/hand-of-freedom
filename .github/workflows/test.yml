@@ -1,0 +1,31 @@
+# Tests every pull request and every push to main, and builds the app, which the tests alone do not compile.
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true          # a newer push to the same branch replaces the run
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0          # bundle.sh reads the version and build number from the history
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Test
+        run: swift test
+
+      - name: Build the app
+        run: Scripts/bundle.sh
