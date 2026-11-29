@@ -10,9 +10,10 @@ typedef void (*MTRefconCallback)(MTDeviceRef, MTTouch *, size_t, double, size_t,
 static CFMutableArrayRef (*pCreateList)(void);
 static void (*pRegisterWithRefcon)(MTDeviceRef, MTRefconCallback, void *);
 static void (*pUnregister)(MTDeviceRef, MTRefconCallback);
-static void (*pStart)(MTDeviceRef, int);
+static int (*pStart)(MTDeviceRef, int);
 static void (*pStop)(MTDeviceRef);
 static _Bool (*pIsBuiltIn)(MTDeviceRef);
+static _Bool (*pIsRunning)(MTDeviceRef);      // optional: absent on some builds
 
 static CFMutableArrayRef gDevices;
 
@@ -33,6 +34,7 @@ int mt_load(char *err, size_t errlen) {
     SYM(pStop, "MTDeviceStop");
     SYM(pIsBuiltIn, "MTDeviceIsBuiltIn");
 #undef SYM
+    pIsRunning = dlsym(lib, "MTDeviceIsRunning");
     loaded = 1;
     return 0;
 }
@@ -66,9 +68,16 @@ int mt_start(int index, mt_frame_fn fn, void *refcon) {
     slot->fn = fn;
     slot->refcon = refcon;
     pRegisterWithRefcon(d, trampoline, slot);
-    pStart(d, 0);
+    int rc = pStart(d, 0);
+    if (rc != 0) { pUnregister(d, trampoline); return rc; }
     slot->started = 1;
     return 0;
+}
+
+int mt_device_is_running(int index) {
+    MTDeviceRef d = device(index);
+    if (!d) return 0;
+    return !pIsRunning || pIsRunning(d) ? 1 : 0;
 }
 
 void mt_stop(int index) {

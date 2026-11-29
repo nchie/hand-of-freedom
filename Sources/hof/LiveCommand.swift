@@ -29,7 +29,7 @@ func liveCommand(_ options: Options) throws -> Never {
 
     let missing = controller.permissions.snapshot.missing
     if !missing.isEmpty { print("This terminal is missing: \(missing.map(\.rawValue).joined(separator: ", ")). See hof permissions.") }
-    try controller.start()
+    controller.start()
     print("Live: two fingers = right drag, three = left drag, pinch = zoom, \(settings.actInAllApps ? "in every app" : "while World of Warcraft is frontmost"). Ctrl-C to stop.")
     runUntilStopped(seconds: options.seconds) {
         controller.stop()

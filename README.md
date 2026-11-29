@@ -59,6 +59,11 @@ at login. Settings are saved in `~/Library/Application Support/Hand of Freedom/s
   A self-signed code-signing certificate named "Hand of Freedom Dev" (Keychain Access › Certificate
   Assistant › Create a Certificate, type Code Signing) avoids this: build with
   `HOF_IDENTITY="Hand of Freedom Dev" make install`.
+- **It stops reacting after the Mac slept:** it should recover by itself within a few seconds. If it does
+  not, this shows what it did around each sleep and wake, which helps in an issue:
+  ```sh
+  log show --last 3d --predicate 'subsystem == "se.nchie.handoffreedom"'
+  ```
 - **Three fingers drag windows:** turn off three-finger drag in System Settings › Accessibility › Pointer
   Control › Trackpad Options. The welcome window points this out.
 

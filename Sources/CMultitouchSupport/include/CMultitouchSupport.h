@@ -35,8 +35,10 @@ int mt_load(char *err, size_t errlen);
 /// (Re)creates the device list, releasing any previous one. Returns the device count.
 int mt_enumerate(void);
 int mt_device_is_builtin(int index);
-/// Registers the callback for one device and starts it. 0 on success.
+/// Registers the callback for one device and starts it. 0 on success, otherwise the framework's error.
 int mt_start(int index, mt_frame_fn fn, void *refcon);
+/// Whether the framework says the device is running. 1 when it cannot tell.
+int mt_device_is_running(int index);
 /// Unregisters and stops one device. A frame already dequeued by the framework may still be delivered.
 void mt_stop(int index);
 

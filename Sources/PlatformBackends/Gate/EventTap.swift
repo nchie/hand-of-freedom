@@ -86,6 +86,10 @@ public final class EventTap: @unchecked Sendable {
                                   scrollPhase: isScroll ? event.getIntegerValueField(.scrollWheelEventScrollPhase) : 0,
                                   momentumPhase: isScroll ? event.getIntegerValueField(.scrollWheelEventMomentumPhase) : 0,
                                   isOwn: isOwn(identity))
+        // Began or changed: fingers are moving on a trackpad right now, so touch frames must be arriving too.
+        if isScroll, !gateEvent.isOwn, gateEvent.scrollPhase == 1 || gateEvent.scrollPhase == 2 {
+            flags.trackpadScrollNanos.store(MachTime.nowNanos(), ordering: .relaxed)
+        }
         let context = GateContext(targetActive: flags.targetActive.load(ordering: .acquiring),
                                   swallowTrackpadScroll: flags.swallowTrackpadScroll.load(ordering: .relaxed),
                                   swallowGestureEvents: flags.swallowGestureEvents.load(ordering: .relaxed),

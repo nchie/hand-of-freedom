@@ -78,6 +78,22 @@ drains it into JSON Lines (`.hoftrace.jsonl`): a rolling 30-second window for cl
 `hof replay` runs a trace through a fresh engine and regenerates every decision, which is how thresholds
 were tuned and how bug-report clips are read.
 
+## Sleep and wake
+
+The touch source stops at sleep and restarts at wake, and the injector is reopened. After a long sleep the
+tool was seen to stay dead until relaunched. The suspected cause, not yet confirmed, is that the trackpad
+comes back later than the wake notification, so a source started that early stays silent without an error.
+`TouchRecovery` therefore decides once a second whether to restart the source again:
+
+- a start that failed is retried until it works, and the tool stops acting meanwhile so the trackpad's own
+  scrolling gets through;
+- after a wake, while no frame has arrived, it restarts 3, 10 and 30 seconds later;
+- when the event tap sees trackpad scrolling but no frames arrive, or the framework says the device no
+  longer runs, it restarts, backing off from 10 seconds to 5 minutes while that does not help (an external
+  trackpad or a Magic Mouse scrolls without frames from the built-in one).
+
+Sleep, wake, every restart and every fault go to the unified log under `se.nchie.handoffreedom`.
+
 ## Facts that shaped the design
 
 - **IOHIDPostEvent, not CGEvent.** The game ignores the delta fields of posted CGEvents and derives

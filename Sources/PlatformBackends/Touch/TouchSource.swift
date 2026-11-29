@@ -23,12 +23,16 @@ public protocol TouchSource: AnyObject, Sendable {
     func start(sink: any TouchFrameSink) throws(TouchSourceError)
     /// Returns only when no callback is running and no further frame will reach the sink.
     func stop()
-    /// stop, re-enumerate, start again with the same sink. Used after wake.
+    /// stop, re-enumerate, start again with the same sink. Used after wake and when the trackpad went quiet.
+    /// After a throw the source is stopped; restart again later.
     func restart() throws(TouchSourceError)
+    /// False when the system says a started trackpad no longer runs. True when it cannot tell.
+    var isRunning: Bool { get }
     /// Contacts dropped by sanity checks since start. Non-zero suggests the private layout changed.
     var rejectedContacts: Int32 { get }
 }
 
 extension TouchSource {
     public var rejectedContacts: Int32 { 0 }
+    public var isRunning: Bool { true }
 }

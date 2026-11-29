@@ -10,9 +10,19 @@ import TestSupport
 final class FakeTouchSource: TouchSource, @unchecked Sendable {
     let devices = [TouchDeviceInfo(index: 0, isBuiltIn: true)]
     var starts = 0, stops = 0, restarts = 0
-    func start(sink: any TouchFrameSink) throws(TouchSourceError) { starts += 1 }
+    /// Starts and restarts throw this while set.
+    var failWith: TouchSourceError?
+    var running = true
+    func start(sink: any TouchFrameSink) throws(TouchSourceError) {
+        starts += 1
+        if let failWith { throw failWith }
+    }
     func stop() { stops += 1 }
-    func restart() throws(TouchSourceError) { restarts += 1 }
+    func restart() throws(TouchSourceError) {
+        restarts += 1
+        if let failWith { throw failWith }
+    }
+    var isRunning: Bool { running }
 }
 
 final class FakeGate: EventGate, @unchecked Sendable {
@@ -81,7 +91,7 @@ struct PipelineControllerTests {
     }
 
     func started(frontmost: String? = "com.blizzard.worldofwarcraft") async throws -> PipelineController {
-        try controller.start()
+        controller.start()
         controller.frontmostChanged(frontmost)
         return controller
     }
@@ -145,6 +155,80 @@ struct PipelineControllerTests {
         try await Task.sleep(for: .milliseconds(250))
         c.sampleGateHealth()
         #expect(targetActive)
+    }
+
+    /// After a long sleep the trackpad can come back later than the wake notification.
+    @Test func aTrackpadThatIsNotReadyAtWakeIsRetriedUntilItStarts() async throws {
+        let c = try await started()
+        defer { c.stop() }
+        c.handleSleep()
+        source.failWith = .noBuiltInDevice
+        c.handleWake()
+        #expect(!targetActive)                              // so the trackpad's own scrolling gets through
+        #expect(c.status.blockers == [.touchUnavailable])
+        #expect(c.status.touchUnavailable)
+        c.sampleTouchHealth()
+        #expect(source.restarts == 1)                       // not before a second has passed
+        source.failWith = nil
+        try await Task.sleep(for: .milliseconds(1100))
+        c.sampleTouchHealth()
+        #expect(source.restarts == 2)
+        #expect(targetActive)
+        #expect(c.status.lastTouchRestart == .startFailed)
+    }
+
+    @Test func aTrackpadThatCannotStartAtLaunchIsRetriedToo() async throws {
+        source.failWith = .startFailed(-1)
+        let c = try await started()
+        defer { c.stop() }
+        #expect(c.status.blockers == [.touchUnavailable])
+        source.failWith = nil
+        try await Task.sleep(for: .milliseconds(1100))
+        c.sampleTouchHealth()
+        #expect(source.restarts == 1)
+        #expect(targetActive)
+    }
+
+    /// The source claims to run but sends nothing, while macOS reports fingers scrolling.
+    @Test func scrollingWithoutTouchFramesRestartsTheTrackpad() async throws {
+        let c = try await started()
+        defer { c.stop() }
+        c.sampleTouchHealth()
+        #expect(source.restarts == 0)
+        c.core.flags.activation.trackpadScrollNanos.store(MachTime.nowNanos(), ordering: .relaxed)
+        c.sampleTouchHealth()
+        #expect(source.restarts == 1)
+        #expect(c.status.lastTouchRestart == .quietWhileScrolling)
+        #expect(targetActive)                               // a guess: it never switches the tool off
+        c.sampleTouchHealth()
+        #expect(source.restarts == 1)                       // the same scroll is not a second reason
+    }
+
+    @Test func scrollingWhileFramesArriveRestartsNothing() async throws {
+        let c = try await started()
+        defer { c.stop() }
+        try await feedTurn(c)
+        c.core.flags.activation.trackpadScrollNanos.store(MachTime.nowNanos(), ordering: .relaxed)
+        c.sampleTouchHealth()
+        #expect(source.restarts == 0)
+    }
+
+    @Test func aTrackpadTheSystemStoppedIsRestarted() async throws {
+        let c = try await started()
+        defer { c.stop() }
+        source.running = false
+        c.sampleTouchHealth()
+        #expect(source.restarts == 1)
+        #expect(c.status.lastTouchRestart == .notRunning)
+    }
+
+    @Test func nothingIsRestartedWhileAsleep() async throws {
+        let c = try await started()
+        defer { c.stop() }
+        c.handleSleep()
+        source.running = false
+        c.sampleTouchHealth()
+        #expect(source.restarts == 0)
     }
 
     @Test func theGateFollowsAccessibilityBothWays() async throws {
