@@ -37,9 +37,16 @@ public final class MultitouchSource: TouchSource, @unchecked Sendable {
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         for device in targets {
             let rc = mt_start(Int32(device.index), multitouchFrameCallback, refcon)
-            if rc != 0 { throw .startFailed(rc) }
+            if rc != 0 {
+                stop()                         // leave nothing half started
+                throw .startFailed(rc)
+            }
             started.append(device.index)
         }
+    }
+
+    public var isRunning: Bool {
+        started.allSatisfy { mt_device_is_running(Int32($0)) != 0 }
     }
 
     public func stop() {

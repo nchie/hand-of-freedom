@@ -23,6 +23,13 @@ struct StatusPresentationTests {
         #expect(show(status([], active: true), .dragging(.right, members: 2)).symbol == .dragging)
     }
 
+    /// Nothing for the user to fix: the tool retries by itself.
+    @Test func anUnreadableTrackpadSaysSoWithoutAskingForAFix() {
+        let p = show(status([.touchUnavailable, .targetNotFrontmost]))
+        #expect(p.headline == "Can't read the trackpad. Trying again.")
+        #expect(!p.needsAttention)
+    }
+
     @Test func faultsNeedAttentionWhetherOrNotTheGameIsFrontmost() {
         #expect(show(status([.missingPermission(.accessibility), .gateNotInstalled, .targetNotFrontmost])).needsAttention)
         #expect(show(status([.injectorUnavailable])).needsAttention)

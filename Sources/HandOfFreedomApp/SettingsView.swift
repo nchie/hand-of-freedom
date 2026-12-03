@@ -193,11 +193,13 @@ private struct DiagnosticsView: View {
         Section("Health") {
             LabeledContent("Accessibility", value: s.permissions.accessibility == .granted ? "granted" : "missing")
             LabeledContent("Mouse input", value: s.injector.isHealthy ? "working" : "failing")
+            LabeledContent("Trackpad", value: s.touchUnavailable ? "can't be read, trying again" : "reading")
             LabeledContent("Trackpad takeover", value: s.tapInstalled ? (s.tapUnstable ? "on, interrupted often" : "on") : "off")
             LabeledContent("Rejected trackpad contacts", value: "\(d.rejectedContacts)")
         }
         Section("Since launch") {
             LabeledContent("Trackpad frames", value: "\(d.frames)")
+            LabeledContent("Trackpad restarts", value: s.lastTouchRestart.map { "\(s.touchRestarts), last: \($0.title)" } ?? "none")
             LabeledContent("Worst frame", value: "\(d.worstFrameMicros) µs")
             LabeledContent("Callback thread", value: d.callbackThread)
             LabeledContent("Events held back", value: "\(d.swallowed)")

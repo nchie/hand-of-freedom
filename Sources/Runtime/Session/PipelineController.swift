@@ -1,7 +1,12 @@
 import AppKit
 import GestureCore
+import os
 import PlatformBackends
 import Synchronization
+
+/// Sleep, wake, trackpad restarts and faults, kept by macOS for a few days:
+/// log show --last 3d --predicate 'subsystem == "se.nchie.handoffreedom"'
+private let log = Logger(subsystem: "se.nchie.handoffreedom", category: "pipeline")
 
 /// How the controller is wired. What it does lives in `Settings`, which can change at any time.
 public struct PipelineOptions: Sendable {
@@ -29,6 +34,11 @@ public struct PipelineStatus: Sendable, Equatable {
     public var tapInstalled = false
     public var tapUnstable = false
     public var touchStalled = false
+    /// The trackpad could not be started. Retried until it works.
+    public var touchUnavailable = false
+    /// Restarts of the touch source since launch, and why the last one happened.
+    public var touchRestarts = 0
+    public var lastTouchRestart: TouchRecovery.Reason?
     public var asleep = false
     public var frontmost: String?
     /// The profile for the frontmost app, if any.
@@ -81,6 +91,10 @@ public final class PipelineController {
     private var wasActive = false
     private var asleep = false
     private var touchStalled = false
+    private var touchRecovery = TouchRecovery()
+    private var touchRestarts = 0
+    private var lastTouchRestart: TouchRecovery.Reason?
+    private var loggedFaults: [ActivationBlocker] = []
     public private(set) var sessionURL: URL?
     private var trackpadSuspicious = false
     private var watchdog: Watchdog?
@@ -119,7 +133,8 @@ public final class PipelineController {
 
     /// Opens the injector, starts touch, the gate and the watchdog.
     /// Touch starts even without permissions: the engine tracks regardless, it just does not act.
-    public func start() throws(TouchSourceError) {
+    /// A trackpad that cannot be started yet (at login it may not be ready) is retried, not an error.
+    public func start() {
         do { try core.injector.open() } catch { injectorHealth.openFailed = true }
 
         let gate = self.gate
@@ -141,13 +156,14 @@ public final class PipelineController {
         healthTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.sampleGateHealth()
+                self?.sampleTouchHealth()
                 self?.sampleMarker()
             }
         }
 
         let forward = onEvent
         let slot = recorderSlot, failures = postFailures
-        try core.start { [weak self] event in
+        let onEvent: @Sendable (TraceEvent) -> Void = { [weak self] event in
             slot.recorder?.record(event)
             switch event {
             case .inject(_, _, _, let rc, _, _):
@@ -160,6 +176,11 @@ public final class PipelineController {
                 break
             }
             forward?(event)
+        }
+        do {
+            try core.start(onEvent: onEvent)
+        } catch {
+            noteTouchRestart(.startFailed, failure: error)
         }
         recomputeActivation()
         updateRecording()
@@ -198,20 +219,63 @@ public final class PipelineController {
     }
 
     public func handleSleep() {
+        log.notice("sleep")
         asleep = true
         recomputeActivation()                  // releases a held button now
         core.source.stop()
     }
 
     public func handleWake() {
-        core.hotLoop.abortAndForget()
-        try? core.source.restart()
+        restartTouch(.wake)
         core.injector.close()
         do { try core.injector.open(); injectorHealth.openFailed = false } catch { injectorHealth.openFailed = true }
+        log.notice("wake: mouse input \(self.injectorHealth.openFailed ? "failed to open" : "open", privacy: .public)")
         retryPosting()
         asleep = false
+        watchTouchAfterWake()
         permissions.refresh()
         recomputeActivation()
+    }
+
+    /// The displays woke or the user came back to this login session. The trackpad can come back with them,
+    /// later than the system wake, so the quiet checks start over.
+    public func handleScreensWake() {
+        guard !asleep else { return }
+        log.notice("screens woke")
+        watchTouchAfterWake()
+    }
+
+    private func watchTouchAfterWake() {
+        touchRecovery.woke(now: MachTime.nowNanos(), lastFrame: core.flags.lastFrameNanos.load(ordering: .relaxed))
+    }
+
+    /// Once a second, from the health timer: restarts a touch source that failed to start or went quiet.
+    public func sampleTouchHealth() {
+        guard !asleep else { return }
+        let reason = touchRecovery.due(now: MachTime.nowNanos(),
+                                       lastFrame: core.flags.lastFrameNanos.load(ordering: .relaxed),
+                                       lastScroll: core.flags.activation.trackpadScrollNanos.load(ordering: .relaxed),
+                                       running: core.source.isRunning)
+        if let reason { restartTouch(reason) }
+    }
+
+    private func restartTouch(_ reason: TouchRecovery.Reason) {
+        core.hotLoop.abortAndForget()
+        var failure: TouchSourceError?
+        do { try core.source.restart() } catch { failure = error }
+        noteTouchRestart(reason, failure: failure)
+        recomputeActivation()
+    }
+
+    private func noteTouchRestart(_ reason: TouchRecovery.Reason, failure: TouchSourceError?) {
+        let wasFailing = touchRecovery.failing
+        touchRecovery.restarted(reason, ok: failure == nil, now: MachTime.nowNanos(),
+                                lastFrame: core.flags.lastFrameNanos.load(ordering: .relaxed))
+        if wasFailing, failure != nil { return }           // one more failed retry: said already
+        touchRestarts += 1
+        lastTouchRestart = reason
+        let outcome = failure.map { "failed: \($0)" } ?? "ok"
+        log.notice("trackpad start (\(reason.rawValue, privacy: .public)): \(outcome, privacy: .public), \(self.core.source.devices.count) devices")
     }
 
     // MARK: Clips and sessions
@@ -325,6 +389,7 @@ public final class PipelineController {
         inputs.enabled = settings.enabled && !asleep
         inputs.targetFrontmost = profile != nil
         inputs.injectorHealthy = injectorHealth.isHealthy
+        inputs.touchAvailable = !touchRecovery.failing
         inputs.tapInstalled = gate?.isInstalled ?? false
         inputs.permissions = permissions.snapshot
         let blockers = ActivationRule.blockers(inputs)
@@ -342,12 +407,21 @@ public final class PipelineController {
         s.tapInstalled = inputs.tapInstalled
         s.tapUnstable = tapHealth.isUnstable
         s.touchStalled = touchStalled
+        s.touchUnavailable = touchRecovery.failing
+        s.touchRestarts = touchRestarts
+        s.lastTouchRestart = lastTouchRestart
         s.asleep = asleep
         s.profileName = profile?.name
         s.trackpadDataSuspicious = trackpadSuspicious
         s.marker = markerStatus(active: active)
         guard s != status else { return }
         status = s
+        let faults = blockers.filter { $0 != .targetNotFrontmost }
+        if faults != loggedFaults {
+            loggedFaults = faults
+            let text = faults.isEmpty ? "none" : faults.map(\.description).joined(separator: ", ")
+            log.notice("not acting because: \(text, privacy: .public)")
+        }
         onStatusChange?(s)
     }
 
@@ -526,6 +600,12 @@ public final class PipelineController {
             },
             center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.handleWake() }
+            },
+            center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleScreensWake() }
+            },
+            center.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleScreensWake() }
             },
         ]
     }

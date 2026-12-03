@@ -20,6 +20,8 @@ struct ActivationRuleTests {
         #expect(!ActivationRule.isActive(i))
         i = ready(); i.tapInstalled = false
         #expect(!ActivationRule.isActive(i))
+        i = ready(); i.touchAvailable = false
+        #expect(ActivationRule.blockers(i) == [.touchUnavailable])
         i = ready(); i.permissions.accessibility = .denied
         #expect(!ActivationRule.isActive(i))
     }

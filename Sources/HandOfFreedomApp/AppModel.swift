@@ -53,7 +53,7 @@ final class AppModel {
             let c = PipelineController(core: core, gate: tap, settings: store.settings)
             c.onStatusChange = { [weak self] in self?.status = $0 }
             c.onPhase = { [weak self] in self?.phase = $0 }
-            try c.start()
+            c.start()
             status = c.status
             controller = c
         } catch {

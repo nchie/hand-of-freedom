@@ -27,7 +27,7 @@ struct MarkerControllerTests {
         var s = Settings.firstRun()
         s.profiles[0].gate.scrollOverWindows = on
         controller.settings = s
-        try controller.start()
+        controller.start()
         controller.frontmostChanged(Self.wow)
     }
 

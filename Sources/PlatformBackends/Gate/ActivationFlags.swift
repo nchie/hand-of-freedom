@@ -2,7 +2,7 @@ import GestureCore
 import Synchronization
 
 /// The state the event tap and the hot thread share. Each field has one writer: activation and the
-/// modifier mask are written on the main thread, `modifierFlags` by the tap thread, `scrollPassthrough` by
+/// modifier mask are written on the main thread, `modifierFlags` and `trackpadScrollNanos` by the tap thread, `scrollPassthrough` by
 /// the hot thread, and the marker pair by the marker capture's queue.
 public final class ActivationFlags: Sendable {
     public let targetActive = Atomic<Bool>(false)
@@ -18,6 +18,9 @@ public final class ActivationFlags: Sendable {
     /// `GestureRoute` raw value plus one. With `markerNanos`, the mach time it was read.
     public let markerRoute = Atomic<UInt8>(0)
     public let markerNanos = Atomic<UInt64>(0)
+    /// mach nanoseconds of the last trackpad scroll macOS reported with fingers on the pad. Written by the
+    /// gate. Scrolling without touch frames means the touch source went quiet.
+    public let trackpadScrollNanos = Atomic<UInt64>(0)
 
     /// Called by the marker capture for every frame it reads.
     public func setMarkerRoute(_ route: GestureRoute?, nanos: UInt64) {

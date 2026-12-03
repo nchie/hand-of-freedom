@@ -3,6 +3,8 @@ public struct ActivationInputs: Sendable, Equatable {
     public var enabled = true
     public var targetFrontmost = false
     public var injectorHealthy = true
+    /// The touch source started. Without it nothing can be driven, so the trackpad's own scrolling is let through.
+    public var touchAvailable = true
     /// The event gate is part of acting: without it the trackpad's own scrolls reach the game too.
     public var tapRequired = true
     public var tapInstalled = false
@@ -19,6 +21,7 @@ public enum ActivationBlocker: Sendable, Equatable, CustomStringConvertible {
     case missingPermission(Permission)
     case injectorUnavailable
     case gateNotInstalled
+    case touchUnavailable
     case targetNotFrontmost
 
     public var description: String {
@@ -27,6 +30,7 @@ public enum ActivationBlocker: Sendable, Equatable, CustomStringConvertible {
         case .missingPermission(let p): "\(p) permission missing"
         case .injectorUnavailable: "injector unavailable"
         case .gateNotInstalled: "event gate not installed"
+        case .touchUnavailable: "trackpad not readable"
         case .targetNotFrontmost: "game not frontmost"
         }
     }
@@ -41,6 +45,7 @@ public enum ActivationRule {
         for p in i.postingRequires where i.permissions[p] != .granted { b.append(.missingPermission(p)) }
         if !i.injectorHealthy { b.append(.injectorUnavailable) }
         if i.tapRequired && !i.tapInstalled { b.append(.gateNotInstalled) }
+        if !i.touchAvailable { b.append(.touchUnavailable) }
         if !i.targetFrontmost { b.append(.targetNotFrontmost) }
         return b
     }

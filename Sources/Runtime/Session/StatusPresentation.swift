@@ -34,6 +34,10 @@ public struct StatusPresentation: Sendable, Equatable {
         if s.blockers.contains(.gateNotInstalled) {
             return .init(symbol: .attention, dimmed: false, headline: "Can't hold back trackpad scrolling. Check Accessibility.")
         }
+        if s.blockers.contains(.touchUnavailable) {
+            // Not `attention`: there is nothing for the user to fix, the tool keeps retrying.
+            return .init(symbol: .waiting, dimmed: true, headline: "Can't read the trackpad. Trying again.")
+        }
         if s.trackpadDataSuspicious {
             return .init(symbol: .attention, dimmed: false, headline: "Trackpad data looks wrong on this macOS build")
         }
