@@ -1,6 +1,6 @@
 struct FingerCount: BitwiseCopyable {
     var rawTouching: Int32 = 0
-    /// Touching contacts with the finger role.
+    /// Touching contacts with the finger role that are not left over from an ended gesture.
     var counted: Int32 = 0
     /// The first four counted fingers, in first-seen order.
     var ids = InlineArray<4, Int32>(repeating: 0)
@@ -22,7 +22,7 @@ enum FingerCounter {
             if s.isApproaching(within: lookahead) { fc.approaching += 1 }
             guard s.isTouchingNow else { continue }
             fc.rawTouching += 1
-            if s.role == .finger {
+            if s.role == .finger, !s.spent {
                 if fc.counted < 4 { fc.ids[Int(fc.counted)] = s.id }
                 fc.counted += 1
             }

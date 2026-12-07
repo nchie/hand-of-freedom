@@ -3,7 +3,8 @@ public struct EngineState: Sendable, Equatable, BitwiseCopyable {
         case idle
         case armed(count: Int32)
         case dragging(MouseButton, members: Int32)
-        /// Aborted or ended by a lift. Refuses to arm until no finger is on the pad.
+        /// A gesture was aborted or ended by a lift, and fingers left over from it are still down. They do
+        /// nothing until they lift; fingers that land meanwhile start a new gesture.
         case suspended
         /// A gesture routed to macOS scrolling. Ends when the last finger lifts.
         case scrolling

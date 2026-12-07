@@ -13,6 +13,10 @@ struct TrackedContact: BitwiseCopyable {
     var framesTouching: Int32 = 0
     /// Consecutive frames absent or present but not touching.
     var framesNotTouching: Int32 = 0
+    /// Was on the pad as a finger when a gesture ended by a lift or an abort. A spent contact belongs to
+    /// that ended gesture: like a palm it is not counted, paired or dragged with, until it leaves the pad.
+    /// The flag goes with the slot, so it ends exactly when the contact does.
+    var spent = false
     var isZoneContact = false
     var travelMM: Float = 0
     /// Largest size seen while touching. A contact well below it is rolling off the pad.
@@ -52,10 +56,16 @@ struct ContactTracker: BitwiseCopyable {
         index(of: id).map { slots[$0] }
     }
 
-    /// No contact on the pad and no dropout still in its grace period.
-    var isEmpty: Bool {
-        for i in 0..<count where slots[i].isActive { return false }
-        return true
+    /// A finger left over from an ended gesture is still on the pad, or in its dropout grace.
+    var hasSpent: Bool {
+        for i in 0..<count where slots[i].spent && slots[i].isActive { return true }
+        return false
+    }
+
+    /// A gesture ended by a lift or an abort: every finger still on the pad is left over from it.
+    /// Palms and thumb candidates were never part of it, and contacts that land later are not either.
+    mutating func retireFingers() {
+        for i in 0..<count where slots[i].role == .finger && slots[i].isActive { slots[i].spent = true }
     }
 
     mutating func ingest(_ frame: TouchFrame, frameIndex: Int32, ghostFrames: Int32, rejection: RejectionConfig) {

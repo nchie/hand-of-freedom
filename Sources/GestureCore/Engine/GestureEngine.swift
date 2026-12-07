@@ -33,10 +33,10 @@ public struct GestureEngine: Sendable {
         let motion = GroupMotion.compute(tracker, ids: members?.ids ?? count.ids,
                                          count: members?.count ?? count.counted, projectAxis: axis,
                                          liftOffRatio: config.thresholds.liftOffSizeRatio)
-        drag.step(count: count, motion: motion, trackerEmpty: tracker.isEmpty, cfg: config,
+        drag.step(count: count, motion: motion, tracker: &tracker, cfg: config,
                   targetActive: targetActive, route: route, mapper: &mapper, out: &out)
 
-        state.phase = drag.publicPhase
+        state.phase = drag.publicPhase(leftovers: tracker.hasSpent)
         state.countedFingers = count.counted
         state.rawTouching = count.rawTouching
         state.zoomEngaged = pinch.engaged
@@ -56,15 +56,17 @@ public struct GestureEngine: Sendable {
         return out
     }
 
-    /// Releases a held button, stops any zoom and suspends until the pad is clear.
+    /// Releases a held button, stops any zoom, and retires the fingers on the pad: they do nothing more
+    /// until they lift, while fingers that land afterwards work at once.
     /// For sleep, disable, permission loss and stalls.
     public mutating func abort() -> EngineOutput {
         var out = EngineOutput()
         let previous = state.phase
         drag.abort(out: &out)
+        tracker.retireFingers()
         pinch.clear()
         mapper.reset()
-        state.phase = drag.publicPhase
+        state.phase = drag.publicPhase(leftovers: tracker.hasSpent)
         state.zoomEngaged = false
         if state.phase != previous { out.transition = .init(from: previous, to: state.phase) }
         return out

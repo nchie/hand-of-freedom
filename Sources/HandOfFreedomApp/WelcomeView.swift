@@ -99,7 +99,7 @@ func phaseText(_ phase: EngineState.Phase) -> String {
     case .idle: "idle"
     case .armed(let n): "\(n) fingers down, waiting for movement"
     case .dragging(let b, let n): "would hold \(b) with \(n) fingers"
-    case .suspended: "lift all fingers to start again"
+    case .suspended: "gesture over: lift the fingers still down to use them again"
     case .scrolling: "scrolling the window under the pointer"
     case .ignoring: "over a game window, doing nothing"
     }

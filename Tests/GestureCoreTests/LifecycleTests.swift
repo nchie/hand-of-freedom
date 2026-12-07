@@ -66,7 +66,8 @@ struct LifecycleTests {
         b.liftAll()
         let r = b.run()
         let transitions = r.outputs.compactMap(\.transition).map(\.to)
-        #expect(transitions == [.armed(count: 2), .dragging(.right, members: 2), .suspended, .idle])
+        // Both fingers lift in the same frame, so none is left over and nothing is suspended.
+        #expect(transitions == [.armed(count: 2), .dragging(.right, members: 2), .idle])
     }
 
     @Test(arguments: [

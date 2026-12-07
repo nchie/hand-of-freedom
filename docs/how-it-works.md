@@ -50,10 +50,15 @@ traces replay exactly. Stages, in order:
   drift during a turn; a real pinch emits scroll ticks (zoom).
 - **GroupMotion**: the fingers' shared movement. While pinching, movement along the finger axis that the
   fingers do not share is dropped, so a pinch does not turn the camera.
-- **DragController**: the state machine. `idle → armed → dragging → suspended`. The button goes down only
+- **DragController**: the state machine. `idle → armed → dragging → idle`. The button goes down only
   after 0.5 mm of travel, so a tap is never a click; the button and fingers are fixed at the press, so a
-  grazing finger cannot switch buttons; the first finger to lift ends the drag, so the end of a turn is
-  never a click. A gesture can also be routed away from the game (see below).
+  grazing finger cannot switch buttons; the first finger to lift ends the drag. A gesture can also be
+  routed away from the game (see below).
+- **Leftover fingers.** When a drag ends by a lift, or is aborted, the fingers still on the pad are marked
+  spent in the tracker. A spent finger is not counted, paired or dragged with until it leaves the pad, so
+  the end of a turn or orbit is never a click. The mark belongs to that finger and ends with its contact:
+  a resting palm or thumb does not hold anything up, and fingers that land afterwards start a new gesture
+  at once. The engine reports `suspended` while a spent finger is down and nothing else is going on.
 - **MotionMapper**: millimetres to pixels, carrying the sub-pixel remainder.
 
 ## Scrolling
