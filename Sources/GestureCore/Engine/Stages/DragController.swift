@@ -16,22 +16,23 @@ struct DragMembers: BitwiseCopyable {
 ///      ▲                                  │ count changes: re-arm, travel 0     │
 ///      └──────── count 0 or unmapped ─────┘                                     │
 ///      ▲                                                                        │
-///      └─ member dropout too long, or palm ◄────────────────────────────────────┤
-///   suspended ◄── member lifts, target inactive, abort ◄────────────────────────┘
-///      └── leaves only when no finger is on the pad
+///      ├─ member dropout too long, or palm ◄────────────────────────────────────┤
+///      └─ member lifts, target inactive, abort: the fingers still down are spent ◄──┘
 ///
 ///   idle or armed ──route is scroll or ignore──► scrolling or ignoring ──no counted finger──► idle
 ///      (nothing is pressed or moved; while scrolling the gate lets the trackpad's own scrolling through)
 ///
 /// The button is latched at press and the member set is frozen, so a grazing extra finger can never
-/// switch buttons. A member lift ends the whole gesture: the remaining fingers cannot start a new drag
-/// until everything has lifted, so the end of a turn or orbit never turns into an accidental click.
+/// switch buttons. A member lift ends the whole gesture for every finger then on the pad: they are marked
+/// spent in the tracker and no longer count, so the end of a turn or orbit never turns into an accidental
+/// click. That memory belongs to those fingers, not to the pad: a resting palm or thumb does not hold it,
+/// and fingers that land afterwards start a new gesture at once. While a spent finger is still down and
+/// nothing else is going on, the engine reports `suspended`.
 struct DragController: BitwiseCopyable {
     enum Phase: BitwiseCopyable {
         case idle
         case armed(count: Int32, travelMM: Float)
         case dragging(MouseButton, DragMembers)
-        case suspended
         /// Left to macOS (`passScroll`) or ignored.
         case passive(passScroll: Bool)
     }
@@ -43,12 +44,12 @@ struct DragController: BitwiseCopyable {
         return nil
     }
 
-    var publicPhase: EngineState.Phase {
+    /// `leftovers`: a spent finger is still on the pad.
+    func publicPhase(leftovers: Bool) -> EngineState.Phase {
         switch phase {
-        case .idle: .idle
+        case .idle: leftovers ? .suspended : .idle
         case .armed(let count, _): .armed(count: count)
         case .dragging(let button, let m): .dragging(button, members: m.count)
-        case .suspended: .suspended
         case .passive(let passScroll): passScroll ? .scrolling : .ignoring
         }
     }
@@ -63,12 +64,9 @@ struct DragController: BitwiseCopyable {
         return 0
     }
 
-    mutating func step(count: FingerCount, motion: GroupMotion, trackerEmpty: Bool, cfg: EngineConfig,
+    mutating func step(count: FingerCount, motion: GroupMotion, tracker: inout ContactTracker, cfg: EngineConfig,
                        targetActive: Bool, route: GestureRoute, mapper: inout MotionMapper, out: inout EngineOutput) {
         switch phase {
-        case .suspended:
-            if trackerEmpty { phase = .idle }
-
         case .passive:
             if !targetActive || count.counted == 0 { phase = .idle }
 
@@ -114,7 +112,9 @@ struct DragController: BitwiseCopyable {
         case .dragging(let button, _):
             if !targetActive || !count.membersAlive {
                 out.release = button
-                phase = !targetActive || count.memberLifted ? .suspended : .idle
+                // A dropout or a palm is the sensor's doing, not the hand's: the fingers may carry on.
+                if !targetActive || count.memberLifted { tracker.retireFingers() }
+                phase = .idle
                 mapper.reset()
             } else {
                 out.held = button
@@ -123,9 +123,9 @@ struct DragController: BitwiseCopyable {
         }
     }
 
-    /// Releases a held button and suspends until the pad is clear.
+    /// Releases a held button and ends whatever was going on. The caller retires the fingers still down.
     mutating func abort(out: inout EngineOutput) {
         if case .dragging(let button, _) = phase { out.release = button }
-        phase = .suspended
+        phase = .idle
     }
 }

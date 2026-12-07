@@ -19,7 +19,7 @@ struct PairGeometry: BitwiseCopyable {
         var n = 0
         for i in 0..<t.count {
             let s = t.slots[i]
-            guard s.isTouchingNow, s.role == .finger || s.role == .thumbCandidate else { continue }
+            guard s.isTouchingNow, !s.spent, s.role == .finger || s.role == .thumbCandidate else { continue }
             n += 1
             if n == 1 { first = s } else if n == 2 { second = s }
         }
