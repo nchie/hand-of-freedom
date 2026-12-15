@@ -93,7 +93,8 @@ public final class EventTap: @unchecked Sendable {
         let context = GateContext(targetActive: flags.targetActive.load(ordering: .acquiring),
                                   swallowTrackpadScroll: flags.swallowTrackpadScroll.load(ordering: .relaxed),
                                   swallowGestureEvents: flags.swallowGestureEvents.load(ordering: .relaxed),
-                                  passTrackpadScroll: flags.scrollPassthrough.load(ordering: .acquiring))
+                                  passTrackpadScroll: flags.scrollPassthrough.load(ordering: .acquiring),
+                                  passSystemGesture: flags.passSystemGesture.load(ordering: .acquiring))
         if sequence.decide(gateEvent, context) == .swallow {
             swallowedCount.add(1, ordering: .relaxed)
             return nil

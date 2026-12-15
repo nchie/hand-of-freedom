@@ -40,6 +40,13 @@ struct GatePolicyTests {
         #expect(GatePolicy.decide(GateEvent(type: GatePolicy.scrollWheel, scrollPhase: 2), open) == .pass)
         #expect(GatePolicy.decide(GateEvent(type: 30), open) == .pass)
     }
+
+    @Test func fourFingersLetTheSystemGestureThrough() {
+        let held = GateContext(targetActive: true, passSystemGesture: true)
+        #expect(GatePolicy.decide(GateEvent(type: 31), held) == .pass)
+        #expect(GatePolicy.decide(GateEvent(type: 29), held) == .pass)
+        #expect(GatePolicy.decide(GateEvent(type: GatePolicy.scrollWheel, scrollPhase: 2), held) == .swallow)
+    }
 }
 
 @Suite("Scroll sequences")

@@ -19,6 +19,8 @@ public final class HotLoop: TouchFrameSink, @unchecked Sendable {
     private var seenGeneration: UInt64 = 0
     private var lastActive: Bool? = nil
     private var lastRoute: GestureRoute? = nil
+    /// Four unmapped fingers have landed and have not all lifted yet.
+    private var systemGesture = false
     private var owner: pthread_t? = nil
 
     public init(injector: any Injector, flags: SharedFlags, mailbox: ConfigMailbox<EngineConfig>,
@@ -70,6 +72,7 @@ public final class HotLoop: TouchFrameSink, @unchecked Sendable {
         ring.tryPush(.frame(frame))
         out.merge(engine.process(frame, config: config, targetActive: active, route: route))
         flags.activation.scrollPassthrough.store(engine.state.phase == .scrolling, ordering: .releasing)
+        updateSystemGesture(frame)
         apply(out, t0: t0)
 
         let now = MachTime.nowNanos()
@@ -77,6 +80,17 @@ public final class HotLoop: TouchFrameSink, @unchecked Sendable {
         flags.lastFrameNanos.store(now, ordering: .relaxed)
         flags.frameCount.add(1, ordering: .relaxed)
         flags.recordFrameCost(now &- t0)
+    }
+
+    /// Publishes whether the gate should let a system gesture through. Four fingers are macOS's while
+    /// they are unmapped; the flag stays up until the pad is empty so the swipe can finish as fingers lift.
+    private func updateSystemGesture(_ frame: TouchFrame) {
+        if frame.count == 0 || config.mapping.button(for: 4) != nil {
+            systemGesture = false
+        } else if engine.state.countedFingers >= 4 {
+            systemGesture = true
+        }
+        flags.activation.passSystemGesture.store(systemGesture, ordering: .releasing)
     }
 
     /// A marker reading older than this no longer routes gestures.

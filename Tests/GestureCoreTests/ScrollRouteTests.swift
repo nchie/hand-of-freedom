@@ -112,6 +112,18 @@ struct IgnoreRouteTests {
         #expect(r.buttonEvents == ["+right"])            // only the next gesture turns
     }
 
+    @Test func aLateScrollReadingTakesOver() {
+        var b = FrameBuilder()
+        b.setRoute(.ignore)
+        b.land(1, at: (60, 50)); b.land(2, at: (80, 50))
+        b.frames(3)
+        b.setRoute(.scroll)
+        b.moveAll(by: (0, 1), frames: 5)
+        let r = b.run()
+        #expect(r.phases.last == .scrolling)
+        #expect(r.buttonEvents.isEmpty)
+    }
+
     @Test func aPinchOverAWindowDoesNotZoom() {
         var b = FrameBuilder()
         b.setRoute(.ignore)

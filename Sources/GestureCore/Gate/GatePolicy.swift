@@ -20,13 +20,17 @@ public struct GateContext: Sendable, Equatable, BitwiseCopyable {
     public var swallowGestureEvents: Bool
     /// The engine routed the current gesture to macOS scrolling (`GestureRoute.scroll`).
     public var passTrackpadScroll: Bool
+    /// Four fingers are on the pad and are not mapped to a button, so Mission Control, Exposé and
+    /// full-screen switching stay with macOS.
+    public var passSystemGesture: Bool
 
     public init(targetActive: Bool, swallowTrackpadScroll: Bool = true, swallowGestureEvents: Bool = true,
-                passTrackpadScroll: Bool = false) {
+                passTrackpadScroll: Bool = false, passSystemGesture: Bool = false) {
         self.targetActive = targetActive
         self.swallowTrackpadScroll = swallowTrackpadScroll
         self.swallowGestureEvents = swallowGestureEvents
         self.passTrackpadScroll = passTrackpadScroll
+        self.passSystemGesture = passSystemGesture
     }
 }
 
@@ -52,7 +56,7 @@ public enum GatePolicy {
             if e.scrollPhase == 0 && e.momentumPhase == 0 { return .pass }
             return c.swallowTrackpadScroll && !c.passTrackpadScroll ? .swallow : .pass
         }
-        if isGestureType(e.type) { return c.swallowGestureEvents ? .swallow : .pass }
+        if isGestureType(e.type) { return c.swallowGestureEvents && !c.passSystemGesture ? .swallow : .pass }
         return .pass
     }
 }

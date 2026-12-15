@@ -102,6 +102,37 @@ struct HotLoopTests {
         #expect(v2 == UInt64(turnSession().allFrames.count))
     }
 
+    @Test func fourUnmappedFingersPassTheSystemGestureUntilThePadIsClear() {
+        var b = FrameBuilder()
+        b.land(1, at: (40, 50)); b.land(2, at: (60, 50)); b.land(3, at: (80, 50)); b.land(4, at: (100, 50))
+        b.frames(4)
+        let down = b.allFrames
+        b.liftAll()
+        b.frames(1)                                      // the pad is empty only on the frame after the lifts
+        let up = Array(b.allFrames.dropFirst(down.count))
+
+        let rig = Rig()
+        rig.feed(down)
+        let open = rig.flags.activation.passSystemGesture.load(ordering: .acquiring)
+        #expect(open)
+        rig.feed(up)
+        let closed = rig.flags.activation.passSystemGesture.load(ordering: .acquiring)
+        #expect(!closed)
+
+        var three = FrameBuilder()
+        three.land(1, at: (40, 50)); three.land(2, at: (60, 50)); three.land(3, at: (80, 50))
+        three.frames(4)
+        let orbit = Rig()
+        orbit.feed(three.allFrames)
+        let stillClosed = orbit.flags.activation.passSystemGesture.load(ordering: .acquiring)
+        #expect(!stillClosed)
+
+        let claimed = Rig(config: .default.with { $0.mapping.fourFingers = .left })
+        claimed.feed(down)
+        let claimedClosed = claimed.flags.activation.passSystemGesture.load(ordering: .acquiring)
+        #expect(!claimedClosed)
+    }
+
     @Test func firstFrameSamplesTheCallbackThread() {
         let rig = Rig()
         rig.feed(Array(turnSession().allFrames.prefix(1)))

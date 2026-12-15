@@ -14,6 +14,9 @@ public final class ActivationFlags: Sendable {
     public let modifierFlags = Atomic<UInt64>(0)
     /// The engine is in its scrolling phase. Written by the hot thread, read by the gate.
     public let scrollPassthrough = Atomic<Bool>(false)
+    /// Four unmapped fingers are down, so the gate lets system gestures through. Written by the hot
+    /// thread, read by the gate. Stays set until the pad is clear, so the swipe still ends after a finger lifts.
+    public let passSystemGesture = Atomic<Bool>(false)
     /// What the game's marker says a gesture starting now should do: 0 nothing known, otherwise a
     /// `GestureRoute` raw value plus one. With `markerNanos`, the mach time it was read.
     public let markerRoute = Atomic<UInt8>(0)

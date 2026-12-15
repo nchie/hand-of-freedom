@@ -1,5 +1,5 @@
-/// Where a gesture that starts now goes. The engine samples it only before a gesture commits
-/// (idle or armed); after that the gesture keeps its route until the fingers lift.
+/// Where a gesture that starts now goes. A drag that has pressed a button keeps its route until the
+/// fingers lift. A gesture that has not pressed anything follows a change between scrolling and ignoring.
 public enum GestureRoute: UInt8, Sendable, BitwiseCopyable {
     /// Turn and orbit drags and pinch zoom. The default.
     case drive = 0

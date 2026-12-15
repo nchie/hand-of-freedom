@@ -20,7 +20,8 @@ struct DragMembers: BitwiseCopyable {
 ///      └─ member lifts, target inactive, abort: the fingers still down are spent ◄──┘
 ///
 ///   idle or armed ──route is scroll or ignore──► scrolling or ignoring ──no counted finger──► idle
-///      (nothing is pressed or moved; while scrolling the gate lets the trackpad's own scrolling through)
+///      (nothing is pressed or moved; while scrolling the gate lets the trackpad's own scrolling through.
+///       until a button is down, scroll and ignore follow the route, so a late marker reading still applies)
 ///
 /// The button is latched at press and the member set is frozen, so a grazing extra finger can never
 /// switch buttons. A member lift ends the whole gesture for every finger then on the pad: they are marked
@@ -67,8 +68,13 @@ struct DragController: BitwiseCopyable {
     mutating func step(count: FingerCount, motion: GroupMotion, tracker: inout ContactTracker, cfg: EngineConfig,
                        targetActive: Bool, route: GestureRoute, mapper: inout MotionMapper, out: inout EngineOutput) {
         switch phase {
-        case .passive:
-            if !targetActive || count.counted == 0 { phase = .idle }
+        case .passive(let passScroll):
+            if !targetActive || count.counted == 0 {
+                phase = .idle
+            } else if route == .scroll || route == .ignore {
+                let pass = route == .scroll
+                if pass != passScroll { phase = .passive(passScroll: pass) }
+            }
 
         case .idle:
             if targetActive, route != .drive, count.counted > 0 {
