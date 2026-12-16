@@ -58,11 +58,22 @@ local function mouseFocus()
     return nil
 end
 
+-- What another frame says about itself, or nil when the game keeps it secret. While combat information
+-- is restricted, frames that show it (the damage meter, for one) answer addons with secret values, and
+-- testing or comparing one is an error. Nothing read from a frame we do not own is used before this.
+local function known(value)
+    if issecretvalue and issecretvalue(value) then return nil end
+    return value
+end
+
+-- Whether the frame, or one it sits in, takes the mouse wheel. An answer the game keeps secret says
+-- nothing about that frame, so the search goes on with the frame it sits in.
 local function takesWheel(frame)
     while frame and frame ~= UIParent do
-        if frame.IsForbidden and frame:IsForbidden() then return false end
-        if frame.IsMouseWheelEnabled and frame:IsMouseWheelEnabled() then return true end
-        frame = frame.GetParent and frame:GetParent() or nil
+        -- A forbidden frame may not be asked anything; one that will not say counts as forbidden.
+        if frame.IsForbidden and known(frame:IsForbidden()) ~= false then return false end
+        if frame.IsMouseWheelEnabled and known(frame:IsMouseWheelEnabled()) == true then return true end
+        frame = frame.GetParent and known(frame:GetParent()) or nil
     end
     return false
 end
